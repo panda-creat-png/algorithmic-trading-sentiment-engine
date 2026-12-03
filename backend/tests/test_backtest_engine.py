@@ -6,15 +6,15 @@ import numpy as np
 from app.backtesting.engine import BacktestEngine
 from app.backtesting.metrics import PerformanceMetricsCalculator
 from app.strategies import (
-    MovingAverageCrossoverStrategy,
-    RSIStrategy,
-    MACDStrategy,
-    BollingerBandsStrategy,
-    MomentumStrategy,
-    AISentimentStrategy,
-    CombinedTechnicalSentimentStrategy,
+    VWAPReclaimStrategy,
+    SMCLiquiditySweepStrategy,
+    SupertrendADXStrategy,
+    TTMSqueezeStrategy,
+    ZScoreStatArbStrategy,
+    DonchianATRStrategy,
+    AISentimentAlphaStrategy,
     get_strategy,
-    STRATEGY_REGISTRY
+    STRATEGY_REGISTRY,
 )
 
 
@@ -53,7 +53,7 @@ def test_zero_lookahead_bias_guarantee(sample_backtest_ohlcv):
     1. Validates that a signal generated on candle t is executed strictly at candle t+1 OPEN.
     2. Modifying future data (candles t+10 onwards) must have ZERO impact on trading decisions at candle t.
     """
-    strategy = MovingAverageCrossoverStrategy({"fast_period": 5, "slow_period": 15})
+    strategy = VWAPReclaimStrategy({"vwap_window": 10, "std_mult": 1.2, "min_rvol": 0.9})
     engine = BacktestEngine(initial_capital=100000.0, fee_rate=0.001, slippage=0.0005)
 
     # 1. Run backtest on baseline data
@@ -95,7 +95,7 @@ def test_slippage_and_fee_deduction(sample_backtest_ohlcv):
     """Verifies that slippage and commission fees are precisely deducted from balance."""
     fee_rate = 0.002   # 0.2%
     slippage = 0.001   # 10 bps
-    strategy = MovingAverageCrossoverStrategy({"fast_period": 5, "slow_period": 10})
+    strategy = ZScoreStatArbStrategy({"lookback": 10, "entry_z": 1.2, "exit_z": 0.3})
     engine = BacktestEngine(initial_capital=100000.0, fee_rate=fee_rate, slippage=slippage)
 
     result = engine.run(strategy, sample_backtest_ohlcv, symbol="TEST")
@@ -120,7 +120,7 @@ def test_stop_loss_trigger():
         "signal": [0, 1, 0, 0, 0]  # Hardcoded test signal on day 1
     })
 
-    class MockSignalStrategy(MovingAverageCrossoverStrategy):
+    class MockSignalStrategy(VWAPReclaimStrategy):
         def generate_signals(self, d, news_sentiment=None):
             return d
 

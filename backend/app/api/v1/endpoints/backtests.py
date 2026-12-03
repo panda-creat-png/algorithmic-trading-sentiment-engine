@@ -67,7 +67,7 @@ async def run_backtest(payload: BacktestRequest, db: AsyncSession = Depends(get_
         result = await db.execute(stmt)
         strategy_rec = result.scalar_one_or_none()
 
-    strategy_type = payload.strategy_type or (strategy_rec.strategy_type if strategy_rec else "ma_crossover")
+    strategy_type = payload.strategy_type or (strategy_rec.strategy_type if strategy_rec else "vwap_reclaim")
     strategy_params = {}
     if strategy_rec and strategy_rec.parameters:
         strategy_params.update(strategy_rec.parameters)
@@ -113,9 +113,9 @@ async def run_backtest(payload: BacktestRequest, db: AsyncSession = Depends(get_
             detail=f"Insufficient candles within the specified date range ({ohlcv_df.height} bars)."
         )
 
-    # 4. If AI Sentiment strategy or Combined strategy, fetch historical sentiment records
+    # 4. If AI Sentiment Alpha strategy, fetch historical sentiment records
     news_sentiment_feed = []
-    if strategy_type in ("sentiment", "combined"):
+    if strategy_type in ("ai_sentiment_alpha",):
         stmt = (
             select(SentimentAnalysis)
             .where(SentimentAnalysis.asset_id == asset.id)

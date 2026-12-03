@@ -6,7 +6,10 @@ from pydantic import BaseModel, Field, ConfigDict
 class StrategyBase(BaseModel):
     name: str = Field(..., max_length=128)
     description: Optional[str] = None
-    strategy_type: str = Field(..., description="ma_crossover | rsi_reversal | macd | bollinger | momentum | sentiment | combined")
+    strategy_type: str = Field(
+        ...,
+        description="vwap_reclaim | smc_liquidity_sweep | supertrend_adx | ttm_squeeze | zscore_stat_arb | donchian_atr | ai_sentiment_alpha",
+    )
     is_active: bool = True
     parameters: Dict[str, Any] = Field(default_factory=dict)
 

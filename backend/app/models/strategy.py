@@ -17,7 +17,7 @@ class TradingStrategy(Base, TimestampMixin):
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     strategy_type: Mapped[str] = mapped_column(
         String(64), nullable=False, index=True
-    )  # ma_crossover, rsi_reversal, macd, bollinger, momentum, sentiment, combined
+    )  # vwap_reclaim, smc_liquidity_sweep, supertrend_adx, ttm_squeeze, zscore_stat_arb, donchian_atr, ai_sentiment_alpha
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     parameters: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
 

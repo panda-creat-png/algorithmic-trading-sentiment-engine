@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, ConfigDict
 
 class BacktestRequest(BaseModel):
     strategy_id: Optional[int] = 1
-    strategy_type: Optional[str] = "ma_crossover"
+    strategy_type: Optional[str] = "vwap_reclaim"
     symbol: str = Field(default="NVDA", max_length=32)
     start_date: Optional[datetime] = None
     end_date: Optional[datetime] = None

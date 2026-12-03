@@ -17,9 +17,10 @@ import { EquityCurveChart } from '../charts/EquityCurveChart';
 import type { BacktestRun } from '../types';
 
 export const Backtesting: React.FC = () => {
-  const { selectedSymbol, setSelectedSymbol } = useAppStore();
+  const { selectedSymbol, setSelectedSymbol, selectedStrategyType, setSelectedStrategyType } = useAppStore();
 
-  const [strategyType, setStrategyType] = useState<string>('ma_crossover');
+  const strategyType = selectedStrategyType || 'vwap_reclaim';
+  const setStrategyType = setSelectedStrategyType;
   const [timeframe, setTimeframe] = useState<string>('1d');
   const [initialCapital] = useState<number>(100000);
   const [stopLossPct, setStopLossPct] = useState<number | undefined>(0.05); // 5%
@@ -29,12 +30,55 @@ export const Backtesting: React.FC = () => {
 
   const [activeTabFilter, setActiveTabFilter] = useState<'all' | 'wins' | 'losses'>('all');
 
+  const STRATEGY_OPTIONS: Array<{
+    key: string;
+    label: string;
+    parameters: Record<string, number>;
+  }> = [
+    {
+      key: 'vwap_reclaim',
+      label: 'VWAP Institutional Reclaim (Orderflow + RVOL)',
+      parameters: { vwap_window: 20, std_mult: 1.5, min_rvol: 1.05 },
+    },
+    {
+      key: 'smc_liquidity_sweep',
+      label: 'SMC Liquidity Sweep & BOS (ICT Market Structure)',
+      parameters: { swing_lookback: 10, sweep_wick_ratio: 0.55, ema_trend: 50 },
+    },
+    {
+      key: 'supertrend_adx',
+      label: 'Adaptive Supertrend + ADX (Regime Filter)',
+      parameters: { atr_period: 10, multiplier: 2.5, adx_period: 14, adx_threshold: 18.0 },
+    },
+    {
+      key: 'ttm_squeeze',
+      label: 'TTM Volatility Squeeze Breakout (BB/Keltner)',
+      parameters: { bb_period: 20, bb_std: 2.0, kc_mult: 1.5, mom_period: 12 },
+    },
+    {
+      key: 'zscore_stat_arb',
+      label: 'Statistical Z-Score Mean Reversion (Stat-Arb)',
+      parameters: { lookback: 20, entry_z: 1.75, exit_z: 0.5 },
+    },
+    {
+      key: 'donchian_atr',
+      label: 'Donchian ATR Trend Channel (CTA Breakout)',
+      parameters: { entry_period: 20, exit_period: 10, ema_filter: 50 },
+    },
+    {
+      key: 'ai_sentiment_alpha',
+      label: 'AI FinBERT Alpha + Exponential Decay',
+      parameters: { half_life_hours: 72.0, sentiment_threshold: 0.2, min_confidence: 0.6 },
+    },
+  ];
+
   // Backtest mutation
   const backtestMutation = useMutation({
     mutationFn: (payload: any) => api.runBacktest(payload),
   });
 
   const handleRunBacktest = () => {
+    const selectedOpt = STRATEGY_OPTIONS.find((opt) => opt.key === strategyType);
     backtestMutation.mutate({
       symbol: selectedSymbol,
       strategy_type: strategyType,
@@ -44,10 +88,7 @@ export const Backtesting: React.FC = () => {
       slippage,
       stop_loss_pct: stopLossPct,
       take_profit_pct: takeProfitPct,
-      parameters: {
-        fast_period: 20,
-        slow_period: 50,
-      },
+      parameters: selectedOpt?.parameters || {},
     });
   };
 
@@ -62,16 +103,6 @@ export const Backtesting: React.FC = () => {
   });
 
   const TRACKED_SYMBOLS = ['NVDA', 'AAPL', 'MSFT', 'BTC-USD', 'TSLA', 'GOOGL'];
-
-  const STRATEGY_OPTIONS = [
-    { key: 'ma_crossover', label: 'Dual MA Crossover (20/50 SMA)' },
-    { key: 'rsi_reversal', label: 'RSI Mean Reversion (14, 30/70)' },
-    { key: 'macd', label: 'MACD Signal Crossover (12/26/9)' },
-    { key: 'bollinger', label: 'Bollinger Bands Volatility (20, 2σ)' },
-    { key: 'momentum', label: 'Momentum Breakout (14-bar ROC)' },
-    { key: 'sentiment', label: 'AI FinBERT Sentiment Spike' },
-    { key: 'combined', label: 'Multi-Factor Tech + Sentiment' },
-  ];
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">

@@ -6,7 +6,7 @@ import { useAppStore } from '../store/useAppStore';
 import type { Strategy } from '../types';
 
 export const StrategyBuilder: React.FC = () => {
-  const { setActiveTab } = useAppStore();
+  const { setActiveTab, setSelectedStrategyType } = useAppStore();
 
   const { data: strategies, isLoading } = useQuery({
     queryKey: ['strategies-list'],
@@ -17,58 +17,58 @@ export const StrategyBuilder: React.FC = () => {
   const FALLBACK_STRATEGIES: Partial<Strategy>[] = [
     {
       id: 1,
-      name: 'Dual Moving Average Crossover',
-      strategy_type: 'ma_crossover',
-      description: 'Golden Cross / Death Cross with 20 & 50 period SMA with ATR dynamic trailing stop.',
-      parameters: { fast_period: 20, slow_period: 50, stop_loss_pct: 0.02, take_profit_pct: 0.05 },
+      name: 'VWAP Institutional Reclaim',
+      strategy_type: 'vwap_reclaim',
+      description: 'Rolling Anchored VWAP + 1.5σ deviation bands with Relative Volume (RVOL) orderflow confirmation.',
+      parameters: { vwap_window: 20, std_mult: 1.5, min_rvol: 1.05 },
       is_active: true,
     },
     {
       id: 2,
-      name: 'RSI Mean Reversion',
-      strategy_type: 'rsi_reversal',
-      description: 'Enters long on oversold RSI (<30) and takes profit on overbought RSI (>70).',
-      parameters: { rsi_period: 14, oversold: 30, overbought: 70 },
+      name: 'SMC Liquidity Sweep & BOS',
+      strategy_type: 'smc_liquidity_sweep',
+      description: 'Smart Money Concepts stop-hunt sweep below Sell-Side Liquidity pools with displacement reclaim & Break of Structure.',
+      parameters: { swing_lookback: 10, sweep_wick_ratio: 0.55, ema_trend: 50 },
       is_active: true,
     },
     {
       id: 3,
-      name: 'MACD Momentum Trend',
-      strategy_type: 'macd',
-      description: 'Enters trades when MACD histogram crosses zero line with confirmation.',
-      parameters: { fast: 12, slow: 26, signal: 9 },
+      name: 'Adaptive Supertrend + ADX',
+      strategy_type: 'supertrend_adx',
+      description: 'Volatility-adaptive ATR Supertrend trailing flips gated by ADX trend-strength regime filtering.',
+      parameters: { atr_period: 10, multiplier: 2.5, adx_period: 14, adx_threshold: 18.0 },
       is_active: true,
     },
     {
       id: 4,
-      name: 'Bollinger Bands Volatility Breakout',
-      strategy_type: 'bollinger',
-      description: 'Trades price channel breakouts and standard deviation squeezes.',
-      parameters: { period: 20, std_dev: 2.0 },
+      name: 'TTM Volatility Squeeze Breakout',
+      strategy_type: 'ttm_squeeze',
+      description: 'Volatility Compression (Bollinger Bands inside Keltner Channels) release with directional momentum surge.',
+      parameters: { bb_period: 20, bb_std: 2.0, kc_mult: 1.5, mom_period: 12 },
       is_active: true,
     },
     {
       id: 5,
-      name: 'Momentum Breakout Strategy',
-      strategy_type: 'momentum',
-      description: 'Trades Rate of Change (ROC) price acceleration breakouts above threshold.',
-      parameters: { lookback: 14, threshold: 0.02 },
+      name: 'Statistical Z-Score Mean Reversion',
+      strategy_type: 'zscore_stat_arb',
+      description: 'Quantitative Z-score deviation from rolling fair value entering confirmed statistical oversold reversals.',
+      parameters: { lookback: 20, entry_z: 1.75, exit_z: 0.5 },
       is_active: true,
     },
     {
       id: 6,
-      name: 'FinBERT AI Sentiment Strategy',
-      strategy_type: 'sentiment',
-      description: 'Executes long/short positions exclusively on high-conviction FinBERT news sentiment spikes.',
-      parameters: { sentiment_threshold: 0.65, min_confidence: 0.70 },
+      name: 'Donchian ATR Trend Channel',
+      strategy_type: 'donchian_atr',
+      description: 'Modern CTA / Managed Futures asymmetric breakout channels filtered by 50-EMA macro regime.',
+      parameters: { entry_period: 20, exit_period: 10, ema_filter: 50 },
       is_active: true,
     },
     {
       id: 7,
-      name: 'AI Sentiment Augmented Momentum',
-      strategy_type: 'combined',
-      description: 'Combines RSI momentum signals with FinBERT news sentiment confirmation score.',
-      parameters: { sentiment_threshold: 0.65, rsi_threshold: 50, rsi_period: 14 },
+      name: 'AI FinBERT Alpha + Regime Decay',
+      strategy_type: 'ai_sentiment_alpha',
+      description: 'Exponentially time-decayed FinBERT news sentiment alpha fused with EMA/RSI regime confluence.',
+      parameters: { half_life_hours: 72.0, sentiment_threshold: 0.2, min_confidence: 0.6 },
       is_active: true,
     },
   ];
@@ -151,7 +151,12 @@ export const StrategyBuilder: React.FC = () => {
                     ))}
                 </div>
                 <button
-                  onClick={() => setActiveTab('backtesting')}
+                  onClick={() => {
+                    if (strat.strategy_type) {
+                      setSelectedStrategyType(strat.strategy_type);
+                    }
+                    setActiveTab('backtesting');
+                  }}
                   className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors shrink-0"
                 >
                   Configure & Test

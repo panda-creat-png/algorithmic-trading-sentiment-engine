@@ -2,14 +2,14 @@
 
 export type AssetClass = 'stock' | 'crypto' | 'forex';
 export type SentimentType = 'positive' | 'negative' | 'neutral';
-export type StrategyType = 
-  | 'ma_crossover'
-  | 'rsi_reversal'
-  | 'macd'
-  | 'bollinger'
-  | 'momentum'
-  | 'sentiment'
-  | 'combined';
+export type StrategyType =
+  | 'vwap_reclaim'
+  | 'smc_liquidity_sweep'
+  | 'supertrend_adx'
+  | 'ttm_squeeze'
+  | 'zscore_stat_arb'
+  | 'donchian_atr'
+  | 'ai_sentiment_alpha';
 
 export interface Asset {
   id: number;

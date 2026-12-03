@@ -60,14 +60,15 @@ async def test_end_to_end_research_pipeline(async_client: AsyncClient):
     # -------------------------------------------------------------
     backtest_payload = {
         "symbol": "NVDA",
-        "strategy_type": "ma_crossover",
+        "strategy_type": "vwap_reclaim",
         "timeframe": "1d",
         "initial_capital": 100000.0,
         "fee_rate": 0.001,
         "slippage": 0.0005,
         "parameters": {
-            "fast_period": 10,
-            "slow_period": 25
+            "vwap_window": 14,
+            "std_mult": 1.5,
+            "min_rvol": 1.0
         }
     }
     bt_res = await async_client.post("/api/v1/backtests/run", json=backtest_payload, headers=headers)

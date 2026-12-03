@@ -14,6 +14,9 @@ interface AppState {
   
   selectedSymbol: string;
   setSelectedSymbol: (symbol: string) => void;
+
+  selectedStrategyType: string;
+  setSelectedStrategyType: (strategyType: string) => void;
   
   searchQuery: string;
   setSearchQuery: (query: string) => void;
@@ -39,6 +42,9 @@ export const useAppStore = create<AppState>((set) => ({
 
   selectedSymbol: 'NVDA',
   setSelectedSymbol: (symbol) => set({ selectedSymbol: symbol.toUpperCase() }),
+
+  selectedStrategyType: 'vwap_reclaim',
+  setSelectedStrategyType: (selectedStrategyType) => set({ selectedStrategyType }),
 
   searchQuery: '',
   setSearchQuery: (query) => set({ searchQuery: query }),
