@@ -127,10 +127,16 @@ class YahooFinanceProvider(BaseDataProvider):
                     df = ticker.history(start=start_date, end=end_date, interval=interval, auto_adjust=False)
                 else:
                     df = ticker.history(period=period, interval=interval, auto_adjust=False)
-                    # If empty on long period (common with Yahoo rate-limits), retry with shorter periods
+                    # If empty on long/intraday period (common with Yahoo rate-limits), retry with shorter periods
                     if (df is None or df.empty) and period in ("5y", "10y", "730d"):
                         for fallback_period in ("2y", "1y", "6mo", "1mo"):
                             logger.info(f"Retrying {symbol} with fallback period {fallback_period}...")
+                            df = ticker.history(period=fallback_period, interval=interval, auto_adjust=False)
+                            if df is not None and not df.empty:
+                                break
+                    elif (df is None or df.empty) and period == "7d":
+                        for fallback_period in ("5d", "2d", "1d"):
+                            logger.info(f"Retrying {symbol} 1m with fallback period {fallback_period}...")
                             df = ticker.history(period=fallback_period, interval=interval, auto_adjust=False)
                             if df is not None and not df.empty:
                                 break

@@ -4,6 +4,7 @@ import polars as pl
 from app.data_pipeline.base import BaseDataProvider
 from app.data_pipeline.yahoo_provider import yahoo_provider
 from app.data_pipeline.validation import validation_service
+from app.core.logging import logger
 
 
 class CryptoDataProvider(BaseDataProvider):

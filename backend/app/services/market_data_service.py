@@ -167,6 +167,34 @@ class MarketDataService:
             "vwap": vwaps,
         })
 
+    MAX_DB_AGE_SECONDS = {
+        "1m": 90,
+        "5m": 300,
+        "15m": 900,
+        "1h": 3600,
+        "4h": 14400,
+        "1d": 43200,
+        "1wk": 259200,
+    }
+
+    @classmethod
+    def _is_db_data_fresh(cls, latest_ts: datetime, timeframe: str, asset_class: str) -> bool:
+        """Checks whether the newest database candle is fresh enough for the requested timeframe."""
+        now_utc = datetime.now(timezone.utc)
+        ts_utc = latest_ts if latest_ts.tzinfo is not None else latest_ts.replace(tzinfo=timezone.utc)
+        age_seconds = (now_utc - ts_utc).total_seconds()
+
+        max_age = cls.MAX_DB_AGE_SECONDS.get(timeframe, 3600)
+        if age_seconds <= max_age:
+            return True
+
+        # Traditional equity markets are closed over weekends
+        if asset_class != "crypto" and now_utc.weekday() >= 5:
+            if ts_utc.weekday() == 4 and age_seconds < 259200 and ts_utc.hour >= 19:
+                return True
+
+        return False
+
     @classmethod
     async def get_historical_candles(
         cls,
@@ -176,7 +204,7 @@ class MarketDataService:
         limit: int = 100,
         force_refresh: bool = False,
     ) -> Dict[str, Any]:
-        """Retrieves historical OHLCV data using Cache -> Database -> Real Provider Ingestion hierarchy."""
+        """Retrieves historical OHLCV data using Cache -> Database (if fresh) -> Real Provider Ingestion hierarchy."""
         sym_clean = symbol.upper()
 
         # 1. Check Redis Cache
@@ -215,8 +243,12 @@ class MarketDataService:
         res = await db.execute(stmt)
         db_candles = list(res.scalars().all())
 
-        # If DB has enough recent candles and no refresh forced, return them
-        if not force_refresh and len(db_candles) >= limit:
+        # Only serve directly from DB when candles are both sufficient AND fresh
+        db_is_fresh = bool(
+            db_candles
+            and cls._is_db_data_fresh(db_candles[0].timestamp, timeframe, asset.asset_class)
+        )
+        if not force_refresh and len(db_candles) >= limit and db_is_fresh:
             # Sort chronologically ascending
             db_candles.reverse()
             candles_payload = [
@@ -287,16 +319,16 @@ class MarketDataService:
 
         # 5. Convert Polars records & Persist incrementally to DB
         candles_payload = []
-        new_records: List[MarketData] = []
-        
+        parsed_rows = []
         for row in pl_df.iter_rows(named=True):
             ts = row["timestamp"]
-            # Convert to python datetime
             if hasattr(ts, "to_pydatetime"):
                 ts = ts.to_pydatetime()
             elif isinstance(ts, str):
                 ts = datetime.fromisoformat(ts)
-            
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=timezone.utc)
+
             candle_dict = {
                 "timestamp": ts.isoformat(),
                 "open": float(row["open"]),
@@ -307,30 +339,42 @@ class MarketDataService:
                 "vwap": float(row["vwap"]) if row.get("vwap") is not None else None,
             }
             candles_payload.append(candle_dict)
+            parsed_rows.append((ts, candle_dict))
 
-            # Check if already in DB to prevent constraint violation
-            existing_stmt = select(MarketData.id).where(
+        new_records: List[MarketData] = []
+        if parsed_rows:
+            min_ts = min(ts for ts, _ in parsed_rows)
+            existing_stmt = select(MarketData.timestamp).where(
                 and_(
                     MarketData.asset_id == asset.id,
                     MarketData.timeframe == timeframe,
-                    MarketData.timestamp == ts
+                    MarketData.timestamp >= min_ts,
                 )
             )
             ex_res = await db.execute(existing_stmt)
-            if not ex_res.scalar_one_or_none():
-                new_records.append(
-                    MarketData(
-                        asset_id=asset.id,
-                        timeframe=timeframe,
-                        timestamp=ts,
-                        open=candle_dict["open"],
-                        high=candle_dict["high"],
-                        low=candle_dict["low"],
-                        close=candle_dict["close"],
-                        volume=candle_dict["volume"],
-                        vwap=candle_dict["vwap"],
+            existing_epochs = {
+                int((t if t.tzinfo is not None else t.replace(tzinfo=timezone.utc)).timestamp())
+                for t in ex_res.scalars().all()
+            }
+
+            seen_epochs = set(existing_epochs)
+            for ts, candle_dict in parsed_rows:
+                epoch = int(ts.timestamp())
+                if epoch not in seen_epochs:
+                    seen_epochs.add(epoch)
+                    new_records.append(
+                        MarketData(
+                            asset_id=asset.id,
+                            timeframe=timeframe,
+                            timestamp=ts,
+                            open=candle_dict["open"],
+                            high=candle_dict["high"],
+                            low=candle_dict["low"],
+                            close=candle_dict["close"],
+                            volume=candle_dict["volume"],
+                            vwap=candle_dict["vwap"],
+                        )
                     )
-                )
 
         if new_records:
             db.add_all(new_records)

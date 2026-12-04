@@ -90,3 +90,87 @@ async def test_market_data_service_fallback_on_provider_empty(async_client: Asyn
         assert res["candles"][0]["close"] > 0
         assert res["source"] in ("resilient_fallback", "database_stale_fallback")
 
+
+@pytest.mark.asyncio
+async def test_stale_intraday_db_candles_refresh_from_provider(db_session):
+    """Verifies stale 1m candles in DB are bypassed so live provider fetches today's candles."""
+    from datetime import datetime, timedelta, timezone
+    from unittest.mock import AsyncMock, patch
+    import polars as pl
+    from app.models.asset import Asset
+    from app.models.market_data import MarketData
+    from app.services.market_data_service import market_data_service
+    from app.data_pipeline.data_cache import data_cache_service
+
+    asset = Asset(
+        symbol="BTC-USD",
+        name="Bitcoin USD",
+        asset_class="crypto",
+        exchange="CRYPTO",
+        currency="USD",
+    )
+    db_session.add(asset)
+    await db_session.commit()
+    await db_session.refresh(asset)
+
+    # Seed stale 1m candles from 10 days ago
+    stale_base = datetime.now(timezone.utc) - timedelta(days=10)
+    stale_rows = [
+        MarketData(
+            asset_id=asset.id,
+            timeframe="1m",
+            timestamp=stale_base + timedelta(minutes=i),
+            open=74000.0,
+            high=74100.0,
+            low=73900.0,
+            close=74050.0,
+            volume=100.0,
+            vwap=74020.0,
+        )
+        for i in range(15)
+    ]
+    db_session.add_all(stale_rows)
+    await db_session.commit()
+
+    # Clear any cached key
+    from app.services.cache_service import cache_service
+    await cache_service.delete(data_cache_service._make_key("BTC-USD", "1m", 10))
+
+    now_utc = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    fresh_df = pl.DataFrame({
+        "timestamp": [now_utc - timedelta(minutes=9 - i) for i in range(10)],
+        "open": [51700.0 + i for i in range(10)],
+        "high": [51750.0 + i for i in range(10)],
+        "low": [51680.0 + i for i in range(10)],
+        "close": [51720.0 + i for i in range(10)],
+        "volume": [250.0] * 10,
+        "vwap": [51715.0 + i for i in range(10)],
+    })
+
+    with patch.object(crypto_provider, "fetch_ohlcv", new=AsyncMock(return_value=fresh_df)):
+        res = await market_data_service.get_historical_candles(
+            db=db_session,
+            symbol="BTC-USD",
+            timeframe="1m",
+            limit=10,
+            force_refresh=False,
+        )
+        assert res["source"] == "provider_live"
+        latest_returned = datetime.fromisoformat(res["candles"][-1]["timestamp"])
+        assert latest_returned.date() == now_utc.date()
+        assert abs(res["candles"][-1]["close"] - 51729.0) < 1e-6
+
+
+@pytest.mark.asyncio
+async def test_crypto_provider_1m_live_fetch():
+    """Verifies CryptoDataProvider 1m live ingestion runs without logger NameError and returns today's candles."""
+    from datetime import datetime, timezone
+
+    df = await crypto_provider.fetch_ohlcv("BTC-USD", timeframe="1m", limit=30)
+    assert not df.is_empty()
+    latest_ts = df["timestamp"][-1]
+    if hasattr(latest_ts, "to_pydatetime"):
+        latest_ts = latest_ts.to_pydatetime()
+    assert latest_ts.date() == datetime.now(timezone.utc).date()
+
+
