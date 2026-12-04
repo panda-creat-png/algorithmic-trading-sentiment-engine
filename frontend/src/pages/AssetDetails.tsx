@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAppStore } from '../store/useAppStore';
 import { api } from '../services/api';
 import { useMarketWebSocket } from '../hooks/useMarketWebSocket';
 import { LightweightCandleChart } from '../charts/LightweightCandleChart';
+import { PageHeader, SectionCard } from '../components/ui/Primitives';
 import {
   BarChart3,
   RefreshCw,
@@ -14,32 +15,47 @@ import {
   TrendingUp,
   Maximize2,
   Minimize2,
+  PlaySquare,
+  Briefcase,
 } from 'lucide-react';
 
 export const AssetDetails: React.FC = () => {
-  const { selectedSymbol } = useAppStore();
+  const queryClient = useQueryClient();
+  const { selectedSymbol, setSelectedSymbol, setActiveTab } = useAppStore();
   const [timeframe, setTimeframe] = useState<string>('1d');
   const [candleLimit, setCandleLimit] = useState<number>(300);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [manualRefreshing, setManualRefreshing] = useState<boolean>(false);
 
   const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1d', '1wk'];
   const DEPTHS = [100, 300, 500, 1000];
+  const QUICK_SYMBOLS = ['NVDA', 'AAPL', 'MSFT', 'TSLA', 'BTC-USD', 'ETH-USD'];
 
-  // Fetch real OHLCV historical candles
+  const isIntraday = timeframe !== '1d' && timeframe !== '1wk';
+
   const {
     data: historyData,
-    refetch: refetchHistory,
     isFetching: historyFetching,
   } = useQuery({
     queryKey: ['market-history', selectedSymbol, timeframe, candleLimit],
     queryFn: () => api.getMarketHistory(selectedSymbol, timeframe, candleLimit),
-    staleTime: 30000,
+    staleTime: timeframe === '1m' ? 15000 : 30000,
+    refetchInterval: timeframe === '1m' ? 30000 : false,
   });
 
-  // Real-time WebSocket tick stream
-  const { isConnected: isWsConnected, liveQuote } = useMarketWebSocket(selectedSymbol);
+  const handleForceRefresh = async () => {
+    setManualRefreshing(true);
+    try {
+      const freshHistory = await api.getMarketHistory(selectedSymbol, timeframe, candleLimit, true);
+      queryClient.setQueryData(['market-history', selectedSymbol, timeframe, candleLimit], freshHistory);
+      await refetchIndicators();
+    } finally {
+      setManualRefreshing(false);
+    }
+  };
 
-  // Fallback REST quote polling
+  const { isConnected: isWsConnected, liveQuote, priceDirection } = useMarketWebSocket(selectedSymbol);
+
   const { data: quoteData } = useQuery({
     queryKey: ['market-quote', selectedSymbol],
     queryFn: () => api.getQuote(selectedSymbol),
@@ -48,7 +64,6 @@ export const AssetDetails: React.FC = () => {
 
   const displayQuote = liveQuote || quoteData;
 
-  // Fetch computed technical indicators & quantitative signals
   const { data: indicatorData, refetch: refetchIndicators } = useQuery({
     queryKey: ['technical-indicators', selectedSymbol, timeframe],
     queryFn: () => api.getTechnicalIndicators(selectedSymbol, timeframe, 60),
@@ -57,42 +72,31 @@ export const AssetDetails: React.FC = () => {
 
   const candles = historyData?.candles || [];
   const latestCandle = candles.length > 0 ? candles[candles.length - 1] : null;
-
   const isPositive = (displayQuote?.change ?? 0) >= 0;
 
   const metrics = indicatorData?.latest_metrics || {};
   const signals = indicatorData?.signals || [];
-  const bias = indicatorData?.bias || 'BULLISH';
+  const bias = indicatorData?.bias || 'NEUTRAL';
+  const rsiValue = typeof metrics.rsi_14 === 'number' ? metrics.rsi_14 : 50;
 
-  // Toggle fullscreen mode
   const toggleFullscreen = () => {
     if (!isFullscreen) {
       setIsFullscreen(true);
-      if (document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().catch(() => {});
-      }
+      document.documentElement.requestFullscreen?.().catch(() => {});
     } else {
       setIsFullscreen(false);
-      if (document.fullscreenElement && document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
       }
     }
   };
 
-  // Keyboard and native fullscreen change listeners
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isFullscreen) {
-        setIsFullscreen(false);
-        if (document.fullscreenElement && document.exitFullscreen) {
-          document.exitFullscreen().catch(() => {});
-        }
-      }
+      if (e.key === 'Escape' && isFullscreen) setIsFullscreen(false);
     };
     const handleFullscreenChange = () => {
-      if (!document.fullscreenElement && isFullscreen) {
-        setIsFullscreen(false);
-      }
+      if (!document.fullscreenElement && isFullscreen) setIsFullscreen(false);
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -103,60 +107,81 @@ export const AssetDetails: React.FC = () => {
     };
   }, [isFullscreen]);
 
-  // Lock body scroll when in fullscreen
   useEffect(() => {
-    if (isFullscreen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
+    document.body.style.overflow = isFullscreen ? 'hidden' : '';
     return () => {
       document.body.style.overflow = '';
     };
   }, [isFullscreen]);
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Asset Header */}
-      <div className="p-5 rounded-2xl bg-[#0c1224] border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-md">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-700 flex items-center justify-center font-black text-xl text-white font-mono shadow-md">
-            {selectedSymbol.slice(0, 2)}
+    <div className="space-y-6">
+      <PageHeader
+        section="Live Market Charts"
+        title={`${selectedSymbol} Market Terminal`}
+        description="Interactive candlestick chart with real-time WebSocket L1 tick streaming and quantitative indicators."
+        badge={isWsConnected ? 'LIVE (WS)' : 'POLLING'}
+        badgeVariant={isWsConnected ? 'emerald' : 'amber'}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setActiveTab('backtesting')}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl qm-elevated hover:border-cyan-500/40 text-xs font-semibold qm-text transition-colors"
+            >
+              <PlaySquare className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Backtest {selectedSymbol}</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('portfolio-simulator')}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-colors"
+            >
+              <Briefcase className="w-3.5 h-3.5" />
+              <span>Paper Trade</span>
+            </button>
           </div>
+        }
+      />
+
+      {/* Asset Quote & Controls Bar */}
+      <div className="p-5 rounded-2xl qm-surface flex flex-col xl:flex-row xl:items-center justify-between gap-5">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-cyan-600 flex items-center justify-center font-black text-lg text-white font-mono shadow-md shrink-0">
+            {selectedSymbol.slice(0, 3)}
+          </div>
+
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-black text-white font-mono">{selectedSymbol}</h1>
-              <span className="px-2 py-0.5 rounded text-[10px] uppercase font-bold bg-slate-800 text-slate-300 border border-slate-700">
-                {selectedSymbol.includes('-USD') ? 'CRYPTO 24/7' : 'US EQUITY'}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xl font-extrabold qm-text font-mono">{selectedSymbol}</span>
+              <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold qm-elevated qm-text-secondary">
+                {selectedSymbol.includes('-USD') ? 'Crypto 24/7' : 'US Equity'}
               </span>
-              {isWsConnected ? (
-                <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  LIVE (WS)
-                </span>
-              ) : (
-                <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-800 text-slate-400 border border-slate-700">
-                  POLLING
-                </span>
-              )}
               <span
-                className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold border ${
+                className={`px-2 py-0.5 rounded-md text-[11px] font-bold uppercase border ${
                   bias === 'BULLISH'
-                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                    ? 'bg-emerald-500/12 text-emerald-400 border-emerald-500/30'
                     : bias === 'BEARISH'
-                    ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-                    : 'bg-slate-800 text-slate-300 border-slate-700'
+                    ? 'bg-rose-500/12 text-rose-400 border-rose-500/30'
+                    : 'qm-elevated qm-text-muted'
                 }`}
               >
-                BIAS: {bias}
+                Bias: {bias}
               </span>
             </div>
-            <div className="flex items-center gap-3 mt-1">
-              <span className="text-xl font-black text-white font-mono">
-                ${(displayQuote?.price ?? latestCandle?.close ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+
+            <div className="flex items-baseline gap-3 mt-1">
+              <span
+                className={`text-2xl font-extrabold font-mono tabular-nums transition-colors ${
+                  priceDirection === 'up'
+                    ? 'text-emerald-400'
+                    : priceDirection === 'down'
+                    ? 'text-rose-400'
+                    : 'qm-text'
+                }`}
+              >
+                ${(displayQuote?.price ?? latestCandle?.close ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
               {displayQuote && (
-                <span className={`flex items-center text-xs font-bold ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
+                <span className={`flex items-center text-xs font-mono tabular-nums font-bold ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {isPositive ? <ArrowUpRight className="w-4 h-4 mr-0.5" /> : <ArrowDownRight className="w-4 h-4 mr-0.5" />}
                   {isPositive ? `+${displayQuote.change}` : displayQuote.change} ({displayQuote.change_percent}%)
                 </span>
@@ -165,16 +190,29 @@ export const AssetDetails: React.FC = () => {
           </div>
         </div>
 
-        {/* Timeframe & Depth Selector & Actions */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Timeframes */}
-          <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+        {/* Quick Asset Switcher + Timeframe & Depth */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1 qm-elevated p-1 rounded-xl">
+            {QUICK_SYMBOLS.map((sym) => (
+              <button
+                key={sym}
+                onClick={() => setSelectedSymbol(sym)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition-all ${
+                  selectedSymbol === sym ? 'bg-emerald-500 text-slate-950 shadow-sm' : 'qm-text-muted hover:qm-text'
+                }`}
+              >
+                {sym}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1 qm-elevated p-1 rounded-xl">
             {TIMEFRAMES.map((tf) => (
               <button
                 key={tf}
                 onClick={() => setTimeframe(tf)}
-                className={`px-3 py-1 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
-                  timeframe === tf ? 'bg-emerald-500 text-slate-950 shadow' : 'text-slate-400 hover:text-slate-200'
+                className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition-all ${
+                  timeframe === tf ? 'bg-emerald-500 text-slate-950 shadow-sm' : 'qm-text-muted hover:qm-text'
                 }`}
               >
                 {tf}
@@ -182,17 +220,15 @@ export const AssetDetails: React.FC = () => {
             ))}
           </div>
 
-          {/* Candle History Depth */}
-          <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
-            <span className="text-[10px] font-mono text-slate-500 px-1 font-bold">DEPTH:</span>
+          <div className="flex items-center gap-1 qm-elevated p-1 rounded-xl">
+            <span className="text-[11px] font-mono qm-text-muted px-1.5 font-semibold">Bars:</span>
             {DEPTHS.map((dep) => (
               <button
                 key={dep}
                 onClick={() => setCandleLimit(dep)}
-                className={`px-2 py-0.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
-                  candleLimit === dep ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-400 hover:text-slate-200'
+                className={`px-2 py-1 rounded-lg text-xs font-mono font-bold transition-all ${
+                  candleLimit === dep ? 'bg-cyan-500 text-slate-950 shadow-sm' : 'qm-text-muted hover:qm-text'
                 }`}
-                title={`Load ${dep} historical candles`}
               >
                 {dep}
               </button>
@@ -200,110 +236,67 @@ export const AssetDetails: React.FC = () => {
           </div>
 
           <button
-            onClick={() => {
-              refetchHistory();
-              refetchIndicators();
-            }}
-            disabled={historyFetching}
-            className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
-            title="Refresh candles & indicators"
+            onClick={handleForceRefresh}
+            disabled={historyFetching || manualRefreshing}
+            className="p-2 rounded-xl qm-elevated qm-text-secondary hover:qm-text transition-colors"
+            title="Force refresh live candles & indicators"
+            aria-label="Force refresh live candles and indicators"
           >
-            <RefreshCw className={`w-4 h-4 ${historyFetching ? 'animate-spin text-emerald-400' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${historyFetching || manualRefreshing ? 'animate-spin text-emerald-400' : ''}`} />
           </button>
         </div>
       </div>
 
-      {/* TradingView Lightweight Charts Viewport (Normal Card OR Fixed Fullscreen) */}
+      {/* Candlestick Chart Card / Fullscreen */}
       <div
         className={
           isFullscreen
-            ? 'fixed inset-0 z-50 bg-[#070c18] p-5 flex flex-col w-screen h-screen overflow-hidden'
-            : 'p-5 rounded-2xl bg-[#0c1224] border border-slate-800 shadow-md'
+            ? 'fixed inset-0 z-50 bg-[var(--qm-canvas)] p-5 flex flex-col w-screen h-screen overflow-hidden'
+            : 'p-5 rounded-2xl qm-surface'
         }
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-800 gap-3">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-[var(--qm-border)] gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <BarChart3 className="w-5 h-5 text-emerald-400" />
-            <span className="font-bold text-white text-sm font-mono">
-              {selectedSymbol} • TradingView Chart
-            </span>
-            <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-slate-900 text-emerald-400 border border-slate-800">
+            <span className="font-bold qm-text text-sm font-mono">{selectedSymbol} Price Action</span>
+            <span className="px-2 py-0.5 rounded-md text-xs font-mono font-semibold qm-elevated text-emerald-400">
               {timeframe}
             </span>
-            <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-slate-900 text-cyan-400 border border-slate-800 font-bold">
-              {candles.length} candles
+            <span className="px-2 py-0.5 rounded-md text-xs font-mono font-semibold qm-elevated text-cyan-400">
+              {candles.length} bars
             </span>
             {candles.length > 0 && (
-              <span className="text-xs text-slate-500 font-mono hidden md:inline">
-                ({new Date(candles[0].timestamp).toLocaleDateString()} &rarr; {new Date(candles[candles.length - 1].timestamp).toLocaleDateString()})
+              <span className="text-xs qm-text-muted font-mono hidden md:inline">
+                {isIntraday
+                  ? `${new Date(candles[0].timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} → ${new Date(candles[candles.length - 1].timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`
+                  : `${new Date(candles[0].timestamp).toLocaleDateString()} → ${new Date(candles[candles.length - 1].timestamp).toLocaleDateString()}`}
               </span>
             )}
           </div>
 
-          {/* If Fullscreen: Show Timeframe & Depth Pickers inside header */}
-          {isFullscreen && (
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
-                {TIMEFRAMES.map((tf) => (
-                  <button
-                    key={tf}
-                    onClick={() => setTimeframe(tf)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
-                      timeframe === tf ? 'bg-emerald-500 text-slate-950 shadow' : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {tf}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
-                <span className="text-[10px] font-mono text-slate-500 px-1 font-bold">DEPTH:</span>
-                {DEPTHS.map((dep) => (
-                  <button
-                    key={dep}
-                    onClick={() => setCandleLimit(dep)}
-                    className={`px-2 py-0.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
-                      candleLimit === dep ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {dep}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* OHLCV metrics & Fullscreen Toggle Button */}
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {latestCandle && (
-              <div className="hidden lg:flex items-center gap-3 text-xs font-mono text-slate-400">
-                <span>O: <strong className="text-slate-200">{latestCandle.open.toFixed(2)}</strong></span>
-                <span>H: <strong className="text-slate-200">{latestCandle.high.toFixed(2)}</strong></span>
-                <span>L: <strong className="text-slate-200">{latestCandle.low.toFixed(2)}</strong></span>
-                <span>C: <strong className="text-emerald-400">{latestCandle.close.toFixed(2)}</strong></span>
-                <span>Vol: <strong className="text-slate-200">{latestCandle.volume.toLocaleString()}</strong></span>
-                {latestCandle.vwap && (
-                  <span>VWAP: <strong className="text-cyan-400">{latestCandle.vwap.toFixed(2)}</strong></span>
-                )}
+              <div className="hidden lg:flex items-center gap-3 text-xs font-mono tabular-nums qm-text-muted">
+                <span>O <strong className="qm-text">{latestCandle.open.toFixed(2)}</strong></span>
+                <span>H <strong className="qm-text">{latestCandle.high.toFixed(2)}</strong></span>
+                <span>L <strong className="qm-text">{latestCandle.low.toFixed(2)}</strong></span>
+                <span>C <strong className="text-emerald-400">{latestCandle.close.toFixed(2)}</strong></span>
+                <span>Vol <strong className="qm-text">{latestCandle.volume.toLocaleString()}</strong></span>
               </div>
             )}
 
-            {/* Prominent Fullscreen Button */}
             <button
               onClick={toggleFullscreen}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer shadow-md ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border ${
                 isFullscreen
-                  ? 'bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 border border-rose-500/40'
-                  : 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 border border-emerald-500/40'
+                  ? 'bg-rose-500/15 text-rose-400 border-rose-500/30 hover:bg-rose-500/25'
+                  : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25'
               }`}
-              title={isFullscreen ? 'Exit Full Screen (ESC)' : 'Expand Chart to Full Screen'}
             >
               {isFullscreen ? (
                 <>
                   <Minimize2 className="w-4 h-4" />
-                  <span>Exit Fullscreen</span>
-                  <span className="text-[10px] opacity-70 bg-rose-950 px-1 py-0.5 rounded ml-1 border border-rose-900">ESC</span>
+                  <span>Exit Fullscreen (ESC)</span>
                 </>
               ) : (
                 <>
@@ -315,7 +308,6 @@ export const AssetDetails: React.FC = () => {
           </div>
         </div>
 
-        {/* Real Candlestick Canvas */}
         <div className={`mt-4 ${isFullscreen ? 'flex-1 w-full h-full min-h-0' : ''}`}>
           <LightweightCandleChart
             candles={candles}
@@ -327,83 +319,94 @@ export const AssetDetails: React.FC = () => {
         </div>
       </div>
 
-      {/* Real Computed Technical Indicators Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Box 1: Trend Indicators */}
-        <div className="p-4 rounded-xl bg-[#0e1526] border border-slate-800">
-          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-            <span>Trend & Moving Averages</span>
-            <Sliders className="w-3.5 h-3.5 text-emerald-400" />
-          </div>
-          <div className="mt-2 space-y-1.5 font-mono text-xs">
-            <div className="flex justify-between">
-              <span className="text-slate-400">SMA 20:</span>
-              <span className="text-slate-200 font-bold">${metrics.sma_20 ? metrics.sma_20.toFixed(2) : '--'}</span>
+      {/* Technical Indicators & Signals */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <SectionCard
+          title="Trend Structure"
+          subtitle="Moving average alignment"
+          icon={<Sliders className="w-4 h-4 text-emerald-400" />}
+        >
+          <div className="space-y-3 font-mono text-xs tabular-nums">
+            <div className="flex justify-between items-center">
+              <span className="qm-text-muted">SMA 20</span>
+              <span className="qm-text font-bold">${metrics.sma_20 ? metrics.sma_20.toFixed(2) : '--'}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">SMA 50:</span>
-              <span className="text-slate-200 font-bold">${metrics.sma_50 ? metrics.sma_50.toFixed(2) : '--'}</span>
+            <div className="flex justify-between items-center">
+              <span className="qm-text-muted">SMA 50</span>
+              <span className="qm-text font-bold">${metrics.sma_50 ? metrics.sma_50.toFixed(2) : '--'}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">EMA 20:</span>
-              <span className="text-slate-200 font-bold">${metrics.ema_20 ? metrics.ema_20.toFixed(2) : '--'}</span>
+            <div className="flex justify-between items-center">
+              <span className="qm-text-muted">EMA 20</span>
+              <span className="qm-text font-bold">${metrics.ema_20 ? metrics.ema_20.toFixed(2) : '--'}</span>
             </div>
-            <div className="flex justify-between border-t border-slate-800/80 pt-1">
-              <span className="text-slate-400">Trend State:</span>
-              <span className="text-emerald-400 font-bold">
-                {metrics.sma_20 && metrics.sma_50 && metrics.sma_20 > metrics.sma_50 ? 'BULLISH ALIGNMENT' : 'BEARISH ALIGNMENT'}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Box 2: Momentum & Volatility */}
-        <div className="p-4 rounded-xl bg-[#0e1526] border border-slate-800">
-          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-            <span>Momentum & Volatility</span>
-            <TrendingUp className="w-3.5 h-3.5 text-cyan-400" />
-          </div>
-          <div className="mt-2 space-y-1.5 font-mono text-xs">
-            <div className="flex justify-between">
-              <span className="text-slate-400">RSI (14):</span>
+            <div className="pt-2.5 border-t border-[var(--qm-border)] flex justify-between items-center">
+              <span className="qm-text-muted">Alignment</span>
               <span
                 className={`font-bold ${
-                  (metrics.rsi_14 ?? 50) > 70
-                    ? 'text-rose-400'
-                    : (metrics.rsi_14 ?? 50) < 30
+                  metrics.sma_20 && metrics.sma_50 && metrics.sma_20 > metrics.sma_50
                     ? 'text-emerald-400'
-                    : 'text-cyan-400'
+                    : 'text-rose-400'
                 }`}
               >
-                {metrics.rsi_14 ? metrics.rsi_14.toFixed(1) : '--'}
+                {metrics.sma_20 && metrics.sma_50 && metrics.sma_20 > metrics.sma_50 ? 'Bullish Stack' : 'Bearish Stack'}
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">MACD Histogram:</span>
+          </div>
+        </SectionCard>
+
+        <SectionCard
+          title="Momentum & Volatility"
+          subtitle="RSI oscillator, MACD & ATR"
+          icon={<TrendingUp className="w-4 h-4 text-cyan-400" />}
+        >
+          <div className="space-y-3 font-mono text-xs tabular-nums">
+            <div>
+              <div className="flex justify-between items-center mb-1.5">
+                <span className="qm-text-muted">RSI (14)</span>
+                <span
+                  className={`font-bold ${
+                    rsiValue > 70 ? 'text-rose-400' : rsiValue < 30 ? 'text-emerald-400' : 'text-cyan-400'
+                  }`}
+                >
+                  {metrics.rsi_14 ? metrics.rsi_14.toFixed(1) : '--'}
+                </span>
+              </div>
+              <div className="w-full h-2 rounded-full qm-elevated overflow-hidden">
+                <div
+                  style={{ width: `${Math.min(100, Math.max(0, rsiValue))}%` }}
+                  className={`h-full rounded-full ${
+                    rsiValue > 70 ? 'bg-rose-500' : rsiValue < 30 ? 'bg-emerald-500' : 'bg-cyan-500'
+                  }`}
+                />
+              </div>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="qm-text-muted">MACD Histogram</span>
               <span className={`font-bold ${(metrics.macd_hist ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {metrics.macd_hist ? metrics.macd_hist.toFixed(3) : '--'}
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">ATR (14):</span>
-              <span className="text-slate-200 font-bold">${metrics.atr_14 ? metrics.atr_14.toFixed(2) : '--'}</span>
+            <div className="flex justify-between items-center">
+              <span className="qm-text-muted">ATR (14)</span>
+              <span className="qm-text font-bold">${metrics.atr_14 ? metrics.atr_14.toFixed(2) : '--'}</span>
             </div>
-            <div className="flex justify-between border-t border-slate-800/80 pt-1">
-              <span className="text-slate-400">Bollinger Upper:</span>
-              <span className="text-slate-300 font-bold">${metrics.bb_upper ? metrics.bb_upper.toFixed(2) : '--'}</span>
+            <div className="flex justify-between items-center">
+              <span className="qm-text-muted">Bollinger Upper</span>
+              <span className="qm-text font-bold">${metrics.bb_upper ? metrics.bb_upper.toFixed(2) : '--'}</span>
             </div>
           </div>
-        </div>
+        </SectionCard>
 
-        {/* Box 3: Quantitative Signals */}
-        <div className="p-4 rounded-xl bg-[#0e1526] border border-slate-800">
-          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-            <span>Quantitative Signals</span>
-            <Zap className="w-3.5 h-3.5 text-amber-400" />
-          </div>
-          <div className="mt-2 space-y-2">
+        <SectionCard
+          title="Active Quant Signals"
+          subtitle={`Triggered conditions on ${timeframe}`}
+          icon={<Zap className="w-4 h-4 text-amber-400" />}
+        >
+          <div className="space-y-2.5">
             {signals.length === 0 ? (
-              <span className="text-xs text-slate-500 font-mono">No active breakout triggers on {timeframe}</span>
+              <div className="p-4 rounded-xl qm-elevated text-center text-xs qm-text-muted">
+                No active signal triggers on {timeframe}. Try switching timeframe.
+              </div>
             ) : (
               signals.map((sig: any, i: number) => {
                 const isObj = typeof sig === 'object' && sig !== null;
@@ -415,23 +418,19 @@ export const AssetDetails: React.FC = () => {
                 return (
                   <div
                     key={i}
-                    className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded border text-[11px] font-mono transition-all ${
+                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-mono ${
                       isBullish
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                        : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                        : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 truncate">
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                          isBullish ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400 animate-pulse'
-                        }`}
-                      />
+                    <div className="flex items-center gap-2 truncate">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${isBullish ? 'bg-emerald-400' : 'bg-rose-400'}`} />
                       <span className="font-bold truncate">{sigType}</span>
-                      {indicator && <span className="text-[10px] opacity-75 font-normal">({indicator})</span>}
+                      {indicator && <span className="text-[11px] opacity-80">({indicator})</span>}
                     </div>
                     {strength && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900/80 font-bold shrink-0 border border-slate-800">
+                      <span className="px-2 py-0.5 rounded-md qm-elevated font-bold text-[11px] shrink-0">
                         {strength}
                       </span>
                     )}
@@ -440,7 +439,7 @@ export const AssetDetails: React.FC = () => {
               })
             )}
           </div>
-        </div>
+        </SectionCard>
       </div>
     </div>
   );

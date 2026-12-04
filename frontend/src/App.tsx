@@ -17,8 +17,8 @@ const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m
 const PageLoader: React.FC = () => (
   <div className="flex h-96 w-full flex-col items-center justify-center space-y-4">
     <div className="h-10 w-10 animate-spin rounded-full border-2 border-emerald-500/20 border-t-emerald-500" />
-    <span className="text-xs font-mono uppercase tracking-widest text-slate-400">
-      Loading Module...
+    <span className="text-xs font-mono uppercase tracking-widest qm-text-muted">
+      Loading Workspace Module...
     </span>
   </div>
 );

@@ -6,24 +6,52 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   RefreshCw,
-  Cpu,
   BarChart2,
   Sparkles,
-  Zap,
   DollarSign,
   TrendingUp,
   Newspaper,
-  ChevronRight
+  ChevronRight,
+  CandlestickChart,
+  PlaySquare,
+  Briefcase,
+  Wallet,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { useHealth } from '../hooks/useHealth';
 import { api } from '../services/api';
+import { PageHeader, StatCard, SectionCard } from '../components/ui/Primitives';
+
+const FALLBACK_NEWS = [
+  {
+    id: 1,
+    title: 'NVIDIA expands AI infrastructure roadmap with next-gen Blackwell deployment',
+    source: 'Bloomberg Quant',
+    published_at: '2026-12-04T04:45:00Z',
+  },
+  {
+    id: 2,
+    title: 'Apple services division reports record quarterly revenue growth exceeding consensus',
+    source: 'Reuters Financial',
+    published_at: '2026-12-04T04:15:00Z',
+  },
+  {
+    id: 3,
+    title: 'Cloud capital expenditure guidance adjusted amid datacenter capacity planning',
+    source: 'WSJ Markets',
+    published_at: '2026-12-04T03:30:00Z',
+  },
+];
+
+const normalizePct = (value: number | undefined, fallback: number): number => {
+  if (value === undefined || Number.isNaN(value)) return fallback;
+  return value <= 1.0 && value >= 0 ? Math.round(value * 1000) / 10 : Math.round(value * 10) / 10;
+};
 
 export const Overview: React.FC = () => {
   const { setSelectedSymbol, health, setActiveTab } = useAppStore();
   const { refetch: refetchHealth, isFetching: isHealthFetching } = useHealth();
 
-  // Live quotes for top assets
   const { data: nvdaQuote } = useQuery({ queryKey: ['market-quote', 'NVDA'], queryFn: () => api.getQuote('NVDA'), staleTime: 15000 });
   const { data: aaplQuote } = useQuery({ queryKey: ['market-quote', 'AAPL'], queryFn: () => api.getQuote('AAPL'), staleTime: 15000 });
   const { data: msftQuote } = useQuery({ queryKey: ['market-quote', 'MSFT'], queryFn: () => api.getQuote('MSFT'), staleTime: 15000 });
@@ -31,25 +59,19 @@ export const Overview: React.FC = () => {
   const { data: btcQuote } = useQuery({ queryKey: ['market-quote', 'BTC-USD'], queryFn: () => api.getQuote('BTC-USD'), staleTime: 15000 });
   const { data: ethQuote } = useQuery({ queryKey: ['market-quote', 'ETH-USD'], queryFn: () => api.getQuote('ETH-USD'), staleTime: 15000 });
 
-  // Live News Feed
   const { data: newsFeed } = useQuery({ queryKey: ['overview-news'], queryFn: () => api.getNews(undefined, 8), staleTime: 30000 });
-
-  // Market Sentiment Overview
   const { data: marketSentiment } = useQuery({ queryKey: ['market-sentiment-overview'], queryFn: api.getMarketSentiment, staleTime: 30000 });
-
-  // Live Portfolio Preview
   const { data: portfolio } = useQuery({ queryKey: ['portfolio-overview'], queryFn: api.getPortfolio, staleTime: 15000 });
 
   const MARKET_ASSETS = [
-    { symbol: 'NVDA', name: 'NVIDIA Corp', quote: nvdaQuote, defaultPrice: 138.25, defaultChange: 4.82, assetClass: 'Stock' },
-    { symbol: 'AAPL', name: 'Apple Inc', quote: aaplQuote, defaultPrice: 227.40, defaultChange: 1.15, assetClass: 'Stock' },
-    { symbol: 'MSFT', name: 'Microsoft Corp', quote: msftQuote, defaultPrice: 422.80, defaultChange: -0.45, assetClass: 'Stock' },
-    { symbol: 'TSLA', name: 'Tesla, Inc.', quote: tslaQuote, defaultPrice: 218.90, defaultChange: -2.30, assetClass: 'Stock' },
-    { symbol: 'BTC-USD', name: 'Bitcoin USD', quote: btcQuote, defaultPrice: 66420.00, defaultChange: 3.20, assetClass: 'Crypto' },
-    { symbol: 'ETH-USD', name: 'Ethereum USD', quote: ethQuote, defaultPrice: 2640.00, defaultChange: 2.10, assetClass: 'Crypto' },
+    { symbol: 'NVDA', name: 'NVIDIA Corp', quote: nvdaQuote, defaultPrice: 138.25, defaultChange: 4.82, assetClass: 'Equity' },
+    { symbol: 'AAPL', name: 'Apple Inc', quote: aaplQuote, defaultPrice: 227.4, defaultChange: 1.15, assetClass: 'Equity' },
+    { symbol: 'MSFT', name: 'Microsoft Corp', quote: msftQuote, defaultPrice: 422.8, defaultChange: -0.45, assetClass: 'Equity' },
+    { symbol: 'TSLA', name: 'Tesla, Inc.', quote: tslaQuote, defaultPrice: 218.9, defaultChange: -2.3, assetClass: 'Equity' },
+    { symbol: 'BTC-USD', name: 'Bitcoin USD', quote: btcQuote, defaultPrice: 66420.0, defaultChange: 3.2, assetClass: 'Crypto' },
+    { symbol: 'ETH-USD', name: 'Ethereum USD', quote: ethQuote, defaultPrice: 2640.0, defaultChange: 2.1, assetClass: 'Crypto' },
   ];
 
-  // Calculate Gainers and Losers
   const sortedByChange = [...MARKET_ASSETS].sort((a, b) => {
     const chgA = a.quote?.change_percent ?? a.defaultChange;
     const chgB = b.quote?.change_percent ?? b.defaultChange;
@@ -58,32 +80,16 @@ export const Overview: React.FC = () => {
 
   const topGainers = sortedByChange.slice(0, 3);
   const topLosers = sortedByChange.slice(-3).reverse();
+  const newsItems = newsFeed && newsFeed.length > 0 ? newsFeed : FALLBACK_NEWS;
 
-  // News headlines with fallback
-  const newsItems = newsFeed && newsFeed.length > 0 ? newsFeed : [
-    {
-      id: 1,
-      title: 'NVIDIA expands AI infrastructure roadmap with next-gen Blackwell deployment',
-      source: 'Bloomberg Quant',
-      published_at: new Date(Date.now() - 12 * 60000).toISOString(),
-    },
-    {
-      id: 2,
-      title: 'Apple services division reports record quarterly revenue growth exceeding consensus',
-      source: 'Reuters Financial',
-      published_at: new Date(Date.now() - 34 * 60000).toISOString(),
-    },
-    {
-      id: 3,
-      title: 'Cloud capital expenditure guidance adjusted amid datacenter capacity planning',
-      source: 'WSJ Markets',
-      published_at: new Date(Date.now() - 65 * 60000).toISOString(),
-    },
-  ];
+  const bullishScore = normalizePct(marketSentiment?.bullish_index, 62.0);
+  const bearishScore = normalizePct(marketSentiment?.bearish_index, 18.0);
+  const neutralScore = normalizePct(marketSentiment?.neutral_index, 20.0);
 
-  const bullishScore = marketSentiment?.bullish_index ?? 68;
-  const bearishScore = marketSentiment?.bearish_index ?? 18;
-  const neutralScore = marketSentiment?.neutral_index ?? 14;
+  const totalEquity = portfolio?.total_equity ?? 100000;
+  const cashBalance = portfolio?.cash_balance ?? 100000;
+  const returnPct = portfolio?.total_return_pct ?? 0;
+  const positionsCount = portfolio?.positions?.length ?? 0;
 
   const handleSelectAsset = (sym: string) => {
     setSelectedSymbol(sym);
@@ -91,300 +97,340 @@ export const Overview: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Top Banner: Institutional Command Center */}
-      <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-[#0e1628] to-slate-900 border border-slate-800 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1.5">
-            <span className="px-2 py-0.5 text-[11px] font-bold rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-              <Zap className="w-3 h-3" />
-              QUANTMIND AI PLATFORM
-            </span>
-            <span className="text-xs text-slate-400 font-mono">Live Institutional Research Engine</span>
+    <div className="space-y-7">
+      <PageHeader
+        section="Executive Overview"
+        title="Command Center"
+        description="Live market quotes, FinBERT AI sentiment regime, and paper portfolio telemetry in one clear view."
+        badge={health?.status === 'ok' ? 'All Systems Online' : 'Live Terminal'}
+        badgeVariant={health?.status === 'ok' ? 'emerald' : 'cyan'}
+        actions={
+          <button
+            onClick={() => refetchHealth()}
+            disabled={isHealthFetching}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl qm-elevated hover:border-emerald-500/40 text-xs font-semibold qm-text transition-all active:scale-95"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isHealthFetching ? 'animate-spin text-emerald-400' : 'text-emerald-400'}`} />
+            <span>Sync Live Feeds</span>
+          </button>
+        }
+      />
+
+      {/* Top 4 KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <StatCard
+          label="Paper Portfolio Equity"
+          value={`$${totalEquity.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          icon={<DollarSign className="w-4 h-4 text-emerald-400" />}
+          trend={{
+            text: `${returnPct >= 0 ? '+' : ''}${returnPct.toFixed(2)}%`,
+            positive: returnPct >= 0,
+          }}
+          subtext={`${positionsCount} active position${positionsCount === 1 ? '' : 's'}`}
+          highlight
+        />
+
+        <StatCard
+          label="Available Buying Power"
+          value={`$${cashBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          icon={<Wallet className="w-4 h-4 text-cyan-400" />}
+          trend={{
+            text: `${((cashBalance / (totalEquity || 1)) * 100).toFixed(0)}% Liquid`,
+            neutral: true,
+          }}
+          subtext="Simulated USD balance"
+        />
+
+        <StatCard
+          label="AI Sentiment Regime"
+          value={<span className="capitalize">{marketSentiment?.overall_sentiment ?? 'Bullish'}</span>}
+          icon={<Brain className="w-4 h-4 text-indigo-400" />}
+          trend={{
+            text: `${bullishScore.toFixed(1)}% Bullish`,
+            positive: bullishScore >= bearishScore,
+          }}
+          subtext="ProsusAI/finbert NLP"
+        />
+
+        <StatCard
+          label="Data & Execution Engine"
+          value={health?.status === 'ok' ? 'Connected' : 'Ready'}
+          icon={<Activity className="w-4 h-4 text-emerald-400" />}
+          trend={{
+            text: `DB ${health?.database.latency_ms ?? '--'}ms`,
+            positive: true,
+          }}
+          subtext="WebSocket L1 + Yahoo Feeds"
+        />
+      </div>
+
+      {/* Quick Action Workflow Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <button
+          onClick={() => setActiveTab('asset-details')}
+          className="p-4 rounded-2xl qm-surface hover:border-emerald-500/40 text-left transition-all group flex items-center justify-between gap-4"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center shrink-0">
+              <CandlestickChart className="w-5 h-5 text-emerald-400" />
+            </div>
+            <div>
+              <div className="text-sm font-bold qm-text group-hover:text-emerald-400 transition-colors">
+                Open Live Charts
+              </div>
+              <div className="text-xs qm-text-muted mt-0.5">
+                Inspect WebSocket ticks & technical indicators
+              </div>
+            </div>
           </div>
-          <h1 className="text-xl md:text-2xl font-black text-white tracking-tight">
-            Algorithmic Trading & AI Sentiment Dashboard
-          </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Real OHLCV historical feeds, FinBERT transformer sentiment, and event-driven backtesting without look-ahead bias.
-          </p>
-        </div>
+          <ChevronRight className="w-4 h-4 qm-text-muted group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all shrink-0" />
+        </button>
 
         <button
-          onClick={() => refetchHealth()}
-          disabled={isHealthFetching}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition-all shrink-0 active:scale-95"
+          onClick={() => setActiveTab('backtesting')}
+          className="p-4 rounded-2xl qm-surface hover:border-cyan-500/40 text-left transition-all group flex items-center justify-between gap-4"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${isHealthFetching ? 'animate-spin text-emerald-400' : ''}`} />
-          <span>Sync Live Feeds</span>
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-cyan-500/12 border border-cyan-500/25 flex items-center justify-center shrink-0">
+              <PlaySquare className="w-5 h-5 text-cyan-400" />
+            </div>
+            <div>
+              <div className="text-sm font-bold qm-text group-hover:text-cyan-400 transition-colors">
+                Backtest Modern Strategies
+              </div>
+              <div className="text-xs qm-text-muted mt-0.5">
+                Test VWAP Reclaim, SMC Sweep, Supertrend & more
+              </div>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 qm-text-muted group-hover:text-cyan-400 group-hover:translate-x-0.5 transition-all shrink-0" />
+        </button>
+
+        <button
+          onClick={() => setActiveTab('portfolio-simulator')}
+          className="p-4 rounded-2xl qm-surface hover:border-indigo-500/40 text-left transition-all group flex items-center justify-between gap-4"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-indigo-500/12 border border-indigo-500/25 flex items-center justify-center shrink-0">
+              <Briefcase className="w-5 h-5 text-indigo-400" />
+            </div>
+            <div>
+              <div className="text-sm font-bold qm-text group-hover:text-indigo-400 transition-colors">
+                Paper Trade & Autopsy
+              </div>
+              <div className="text-xs qm-text-muted mt-0.5">
+                Execute simulated orders with AI trade diagnostics
+              </div>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 qm-text-muted group-hover:text-indigo-400 group-hover:translate-x-0.5 transition-all shrink-0" />
         </button>
       </div>
 
-      {/* Grid: Live Core Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-xl bg-[#0c1224] border border-slate-800">
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">FastAPI Backend</span>
-            <Cpu className="w-4 h-4 text-emerald-400" />
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-white font-mono">{health?.status.toUpperCase() || 'ONLINE'}</span>
-            <span className="text-xs text-emerald-400 font-medium font-mono">Port 8000</span>
-          </div>
-          <p className="text-xs text-slate-500 mt-2 font-mono">34/34 Unit Tests Passing</p>
-        </div>
-
-        <div className="p-4 rounded-xl bg-[#0c1224] border border-slate-800">
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">Market Data Engine</span>
-            <Activity className="w-4 h-4 text-cyan-400" />
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-white font-mono">YAHOO FINANCE</span>
-            <span className="text-xs text-cyan-400 font-mono">LIVE UTC</span>
-          </div>
-          <p className="text-xs text-slate-500 mt-2 font-mono">Polars 2.1 Vectorized</p>
-        </div>
-
-        <div className="p-4 rounded-xl bg-[#0c1224] border border-slate-800">
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">FinBERT AI Engine</span>
-            <Brain className="w-4 h-4 text-purple-400" />
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-white font-mono">PROSUS FINBERT</span>
-            <span className="text-xs text-purple-400 font-mono">PyTorch</span>
-          </div>
-          <p className="text-xs text-slate-500 mt-2 font-mono">Financial NLP Ingestion</p>
-        </div>
-
-        <div className="p-4 rounded-xl bg-[#0c1224] border border-slate-800">
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">Paper Portfolio</span>
-            <DollarSign className="w-4 h-4 text-emerald-400" />
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-emerald-400 font-mono">
-              ${(portfolio?.total_equity ?? 125430.5).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-            </span>
-            <span className="text-xs text-emerald-400 font-mono">
-              {portfolio?.total_return_pct ? `+${portfolio.total_return_pct.toFixed(1)}%` : '+25.4%'}
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 mt-2 font-mono">Mark-to-Market Active</p>
-        </div>
-      </div>
-
-      {/* Tracked Assets Live Price Ticker Cards */}
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <BarChart2 className="w-4 h-4 text-emerald-400" />
-            <h2 className="text-sm font-bold text-white uppercase tracking-wider">Tracked Asset Overview</h2>
-          </div>
+      {/* Live Watchlist Grid */}
+      <SectionCard
+        title="Tracked Market Watchlist"
+        subtitle="Click any asset card to open its interactive candlestick terminal"
+        icon={<BarChart2 className="w-4 h-4 text-emerald-400" />}
+        actions={
           <button
             onClick={() => setActiveTab('market-explorer')}
-            className="text-xs text-emerald-400 hover:text-emerald-300 flex items-center gap-1 font-semibold transition-colors"
+            className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 flex items-center gap-1"
           >
-            <span>Explore All Assets</span>
+            <span>View Full Directory</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        }
+      >
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
           {MARKET_ASSETS.map((asset) => {
             const price = asset.quote?.price ?? asset.defaultPrice;
             const change = asset.quote?.change_percent ?? asset.defaultChange;
             const isPositive = change >= 0;
             return (
-              <div
+              <button
                 key={asset.symbol}
                 onClick={() => handleSelectAsset(asset.symbol)}
-                className="p-4 rounded-xl bg-[#0c1224] border border-slate-800 hover:border-slate-700 cursor-pointer transition-all hover:-translate-y-0.5 group shadow-sm"
+                className="p-4 rounded-xl qm-elevated hover:border-emerald-500/40 text-left transition-all hover:-translate-y-0.5 group"
               >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-white text-xs font-mono group-hover:text-emerald-400 transition-colors">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-bold qm-text text-xs font-mono group-hover:text-emerald-400 transition-colors">
                     {asset.symbol}
                   </span>
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-slate-900 border border-slate-800 text-slate-400">
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold qm-text-muted border border-[var(--qm-border)]">
                     {asset.assetClass}
                   </span>
                 </div>
-                <div className="text-base font-black text-white font-mono mt-2">
+                <div className="text-lg font-bold qm-text font-mono tabular-nums mt-2">
                   ${price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
-                <div className={`text-xs font-mono font-bold mt-1 flex items-center gap-0.5 ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  {isPositive ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+                <div
+                  className={`text-xs font-mono tabular-nums font-semibold mt-1.5 flex items-center gap-0.5 ${
+                    isPositive ? 'text-emerald-400' : 'text-rose-400'
+                  }`}
+                >
+                  {isPositive ? <ArrowUpRight className="w-3.5 h-3.5" /> : <ArrowDownRight className="w-3.5 h-3.5" />}
                   <span>{isPositive ? `+${change.toFixed(2)}%` : `${change.toFixed(2)}%`}</span>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
-      </div>
+      </SectionCard>
 
-      {/* Market Movement (Gainers / Losers) & Sentiment Gauge */}
+      {/* Bottom Analytical Trio */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Top Gainers & Losers */}
-        <div className="p-5 rounded-2xl bg-[#0c1224] border border-slate-800 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <TrendingUp className="w-4 h-4 text-emerald-400" />
-              Market Movement
-            </span>
-            <span className="text-[10px] text-slate-500 font-mono">24h Performance</span>
-          </div>
-
-          <div className="space-y-3">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Top Gainers</div>
-            {topGainers.map((asset) => {
-              const price = asset.quote?.price ?? asset.defaultPrice;
-              const chg = asset.quote?.change_percent ?? asset.defaultChange;
-              return (
-                <div
-                  key={asset.symbol}
-                  onClick={() => handleSelectAsset(asset.symbol)}
-                  className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 hover:border-slate-700 flex items-center justify-between cursor-pointer transition-colors"
-                >
-                  <div>
-                    <span className="font-bold text-white text-xs font-mono">{asset.symbol}</span>
-                    <span className="text-[10px] text-slate-400 block font-sans">{asset.name}</span>
-                  </div>
-                  <div className="text-right font-mono">
-                    <div className="text-xs text-slate-200">${price.toFixed(2)}</div>
-                    <div className="text-[11px] font-bold text-emerald-400">+{chg.toFixed(2)}%</div>
-                  </div>
-                </div>
-              );
-            })}
-
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 pt-2">Top Decliners</div>
-            {topLosers.map((asset) => {
-              const price = asset.quote?.price ?? asset.defaultPrice;
-              const chg = asset.quote?.change_percent ?? asset.defaultChange;
-              return (
-                <div
-                  key={asset.symbol}
-                  onClick={() => handleSelectAsset(asset.symbol)}
-                  className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 hover:border-slate-700 flex items-center justify-between cursor-pointer transition-colors"
-                >
-                  <div>
-                    <span className="font-bold text-white text-xs font-mono">{asset.symbol}</span>
-                    <span className="text-[10px] text-slate-400 block font-sans">{asset.name}</span>
-                  </div>
-                  <div className="text-right font-mono">
-                    <div className="text-xs text-slate-200">${price.toFixed(2)}</div>
-                    <div className="text-[11px] font-bold text-rose-400">{chg.toFixed(2)}%</div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Global Market Sentiment Index Gauge */}
-        <div className="p-5 rounded-2xl bg-[#0c1224] border border-slate-800 flex flex-col justify-between space-y-4">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <Brain className="w-4 h-4 text-purple-400" />
-                Institutional Sentiment Index
-              </span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                FinBERT
-              </span>
+        {/* Market Movers */}
+        <SectionCard
+          title="Top Market Movers"
+          subtitle="24h performance leaders & laggards"
+          icon={<TrendingUp className="w-4 h-4 text-emerald-400" />}
+        >
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                Top Gainers
+              </div>
+              {topGainers.map((asset) => {
+                const price = asset.quote?.price ?? asset.defaultPrice;
+                const chg = asset.quote?.change_percent ?? asset.defaultChange;
+                return (
+                  <button
+                    key={asset.symbol}
+                    onClick={() => handleSelectAsset(asset.symbol)}
+                    className="w-full p-3 rounded-xl qm-elevated hover:border-emerald-500/40 flex items-center justify-between transition-colors text-left"
+                  >
+                    <div>
+                      <span className="font-bold qm-text text-xs font-mono">{asset.symbol}</span>
+                      <span className="text-xs qm-text-muted block">{asset.name}</span>
+                    </div>
+                    <div className="text-right font-mono tabular-nums">
+                      <div className="text-xs font-semibold qm-text">${price.toFixed(2)}</div>
+                      <div className="text-xs font-bold text-emerald-400">+{chg.toFixed(2)}%</div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="mt-4 text-center">
-              <div className="text-4xl font-black text-emerald-400 font-mono">
-                {bullishScore}% Bullish
+            <div className="space-y-2 pt-1">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-rose-400">
+                Weakest Performers
               </div>
-              <p className="text-xs text-slate-400 mt-1">
-                Aggregated sentiment bias across tracked equities and financial feeds.
+              {topLosers.map((asset) => {
+                const price = asset.quote?.price ?? asset.defaultPrice;
+                const chg = asset.quote?.change_percent ?? asset.defaultChange;
+                return (
+                  <button
+                    key={asset.symbol}
+                    onClick={() => handleSelectAsset(asset.symbol)}
+                    className="w-full p-3 rounded-xl qm-elevated hover:border-rose-500/40 flex items-center justify-between transition-colors text-left"
+                  >
+                    <div>
+                      <span className="font-bold qm-text text-xs font-mono">{asset.symbol}</span>
+                      <span className="text-xs qm-text-muted block">{asset.name}</span>
+                    </div>
+                    <div className="text-right font-mono tabular-nums">
+                      <div className="text-xs font-semibold qm-text">${price.toFixed(2)}</div>
+                      <div className={`text-xs font-bold ${chg >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {chg >= 0 ? `+${chg.toFixed(2)}%` : `${chg.toFixed(2)}%`}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </SectionCard>
+
+        {/* Sentiment Gauge */}
+        <SectionCard
+          title="FinBERT Sentiment Gauge"
+          subtitle="Aggregated institutional news polarity"
+          icon={<Brain className="w-4 h-4 text-indigo-400" />}
+        >
+          <div className="flex flex-col justify-between h-full space-y-6">
+            <div className="p-4 rounded-xl qm-elevated text-center space-y-1">
+              <div className="text-3xl font-extrabold text-emerald-400 font-mono tabular-nums">
+                {bullishScore.toFixed(1)}% Bullish
+              </div>
+              <p className="text-xs qm-text-muted">
+                Aggregated NLP polarity across tracked financial headlines
               </p>
             </div>
 
-            <div className="mt-6 space-y-3 font-mono text-xs">
+            <div className="space-y-4 font-mono text-xs">
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-emerald-400">Bullish Index</span>
-                  <span className="text-white font-bold">{bullishScore}%</span>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-emerald-400 font-semibold">Bullish Weight</span>
+                  <span className="qm-text font-bold tabular-nums">{bullishScore.toFixed(1)}%</span>
                 </div>
-                <div className="w-full h-2 rounded-full bg-slate-900 overflow-hidden">
-                  <div style={{ width: `${bullishScore}%` }} className="h-full bg-emerald-500 rounded-full"></div>
+                <div className="w-full h-2.5 rounded-full qm-elevated overflow-hidden">
+                  <div style={{ width: `${Math.min(100, bullishScore)}%` }} className="h-full bg-emerald-500 rounded-full" />
                 </div>
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-rose-400">Bearish Index</span>
-                  <span className="text-white font-bold">{bearishScore}%</span>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-rose-400 font-semibold">Bearish Weight</span>
+                  <span className="qm-text font-bold tabular-nums">{bearishScore.toFixed(1)}%</span>
                 </div>
-                <div className="w-full h-2 rounded-full bg-slate-900 overflow-hidden">
-                  <div style={{ width: `${bearishScore}%` }} className="h-full bg-rose-500 rounded-full"></div>
+                <div className="w-full h-2.5 rounded-full qm-elevated overflow-hidden">
+                  <div style={{ width: `${Math.min(100, bearishScore)}%` }} className="h-full bg-rose-500 rounded-full" />
                 </div>
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-slate-400">Neutral Index</span>
-                  <span className="text-white font-bold">{neutralScore}%</span>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="qm-text-muted font-semibold">Neutral Weight</span>
+                  <span className="qm-text font-bold tabular-nums">{neutralScore.toFixed(1)}%</span>
                 </div>
-                <div className="w-full h-2 rounded-full bg-slate-900 overflow-hidden">
-                  <div style={{ width: `${neutralScore}%` }} className="h-full bg-slate-600 rounded-full"></div>
+                <div className="w-full h-2.5 rounded-full qm-elevated overflow-hidden">
+                  <div style={{ width: `${Math.min(100, neutralScore)}%` }} className="h-full bg-slate-500 rounded-full" />
                 </div>
               </div>
             </div>
-          </div>
 
-          <button
-            onClick={() => setActiveTab('ai-insights')}
-            className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-purple-300 border border-slate-800 transition-colors flex items-center justify-center gap-1.5"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-            <span>Open AI Sentiment & Correlation Matrix</span>
-          </button>
-        </div>
-
-        {/* Live News Sentiment Stream */}
-        <div className="p-5 rounded-2xl bg-[#0c1224] border border-slate-800 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <Newspaper className="w-4 h-4 text-cyan-400" />
-              Live Financial Headlines
-            </span>
             <button
-              onClick={() => setActiveTab('news-sentiment')}
-              className="text-[10px] text-cyan-400 hover:text-cyan-300 font-semibold"
+              onClick={() => setActiveTab('ai-insights')}
+              className="w-full py-2.5 rounded-xl qm-elevated hover:border-indigo-500/40 text-xs font-semibold text-indigo-400 transition-colors flex items-center justify-center gap-2"
             >
-              View Feed
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Explore Sentiment Correlations →</span>
             </button>
           </div>
+        </SectionCard>
 
+        {/* Live Headlines */}
+        <SectionCard
+          title="Financial Headlines"
+          subtitle="Latest FinBERT-scored news stream"
+          icon={<Newspaper className="w-4 h-4 text-cyan-400" />}
+          actions={
+            <button
+              onClick={() => setActiveTab('news-sentiment')}
+              className="text-xs font-semibold text-cyan-400 hover:text-cyan-300"
+            >
+              All News →
+            </button>
+          }
+        >
           <div className="space-y-3">
             {newsItems.slice(0, 4).map((item) => (
-              <div
-                key={item.id}
-                className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1.5 hover:border-slate-700 transition-colors"
-              >
-                <div className="flex items-center justify-between text-[10px]">
-                  <span className="font-semibold text-slate-400">{item.source}</span>
-                  <span className="text-slate-500 font-mono">
+              <div key={item.id} className="p-3.5 rounded-xl qm-elevated space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-cyan-400">{item.source}</span>
+                  <span className="qm-text-muted font-mono tabular-nums">
                     {new Date(item.published_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
-                <p className="text-xs text-white font-medium line-clamp-2 leading-relaxed">
+                <p className="text-xs sm:text-[13px] qm-text font-medium line-clamp-2 leading-relaxed">
                   {item.title}
                 </p>
-                <div className="flex items-center gap-2 pt-1">
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                    FinBERT Verified
-                  </span>
-                </div>
               </div>
             ))}
           </div>
-        </div>
+        </SectionCard>
       </div>
     </div>
   );

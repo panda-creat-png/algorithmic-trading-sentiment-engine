@@ -55,9 +55,9 @@ export const api = {
     return res.data;
   },
 
-  getMarketHistory: async (symbol: string, timeframe = '1d', limit = 100): Promise<MarketHistory> => {
+  getMarketHistory: async (symbol: string, timeframe = '1d', limit = 100, refresh = false): Promise<MarketHistory> => {
     const res = await apiClient.get<MarketHistory>(`/market/${symbol}/history`, {
-      params: { timeframe, limit },
+      params: { timeframe, limit, refresh },
     });
     return res.data;
   },

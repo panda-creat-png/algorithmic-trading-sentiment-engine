@@ -30,6 +30,9 @@ interface AppState {
   sidebarCollapsed: boolean;
   toggleSidebar: () => void;
 
+  mobileNavOpen: boolean;
+  setMobileNavOpen: (open: boolean) => void;
+
   currentUser: AppUser | null;
   authToken: string | null;
   loginUser: (user: AppUser, token: string) => void;
@@ -52,11 +55,21 @@ export const useAppStore = create<AppState>((set) => ({
   health: null,
   setHealth: (health) => set({ health }),
 
-  isDarkTheme: true,
-  toggleTheme: () => set((state) => ({ isDarkTheme: !state.isDarkTheme })),
+  isDarkTheme: typeof window !== 'undefined' ? localStorage.getItem('quantmind_theme') !== 'light' : true,
+  toggleTheme: () =>
+    set((state) => {
+      const next = !state.isDarkTheme;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('quantmind_theme', next ? 'dark' : 'light');
+      }
+      return { isDarkTheme: next };
+    }),
 
   sidebarCollapsed: false,
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
+
+  mobileNavOpen: false,
+  setMobileNavOpen: (mobileNavOpen) => set({ mobileNavOpen }),
 
   currentUser: (() => {
     try {
