@@ -11,6 +11,7 @@ import type {
   PortfolioOverview,
   TradeDiagnostic,
   PositionAnalysisResponse,
+  AutotraderStatus,
 } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
@@ -144,6 +145,27 @@ export const api = {
 
   analyzePosition: async (symbol: string): Promise<PositionAnalysisResponse> => {
     const res = await apiClient.post<PositionAnalysisResponse>('/portfolio/analyze-position', { symbol });
+    return res.data;
+  },
+
+  // Autonomous Paper Trader
+  getAutotraderStatus: async (): Promise<AutotraderStatus> => {
+    const res = await apiClient.get<AutotraderStatus>('/autotrader');
+    return res.data;
+  },
+
+  startAutotrader: async (): Promise<AutotraderStatus> => {
+    const res = await apiClient.post<AutotraderStatus>('/autotrader/start');
+    return res.data;
+  },
+
+  stopAutotrader: async (): Promise<AutotraderStatus> => {
+    const res = await apiClient.post<AutotraderStatus>('/autotrader/stop');
+    return res.data;
+  },
+
+  scanAutotraderNow: async (): Promise<AutotraderStatus> => {
+    const res = await apiClient.post<AutotraderStatus>('/autotrader/scan-now', null, { timeout: 60000 });
     return res.data;
   },
 

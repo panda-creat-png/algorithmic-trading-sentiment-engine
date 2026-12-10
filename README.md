@@ -91,6 +91,41 @@ docker compose up --build
 
 ---
 
+## 🤖 Autonomous Paper Trader (Autopilot)
+
+The **Autopilot** page is a self-driving paper-trading engine. It starts with the backend (when `AUTOTRADER_ENABLED=true`) and continuously scans a watchlist. It **never opens a position until every mandatory confirmation agrees at the same time**.
+
+> **Reality check:** No strategy can be 100% certain a trade will win. "100%" in QuantMind means **100% confluence** - the entire confirmation checklist passes simultaneously - combined with hard risk caps. It reduces false signals and forces the engine to sit out, but it cannot eliminate losses. Autopilot only ever executes simulated paper trades.
+
+Each symbol is evaluated against a strict checklist:
+
+1. Fresh candle data (no stale bars) and a live, non-synthetic data source
+2. Trend alignment (price above a rising EMA20, EMA20 above EMA50)
+3. Momentum window (RSI inside a configurable band, e.g. 50-70)
+4. MACD confirmation with a rising histogram
+5. Volume expansion over the 20-bar average
+6. Breakout above the prior 20-bar high
+7. FinBERT news sentiment confirmation (score **and** confidence)
+8. Sane volatility regime (ATR% band)
+9. Entry not over-extended above the mean
+
+If a single mandatory row fails, the trade is vetoed. A **Risk Governor** then applies the final veto: per-trade risk % of equity, maximum position size, position-count cap, ATR stop-loss/take-profit, and per-symbol cooldowns after exits. Exits are automatic on stop-loss, take-profit, or trend invalidation.
+
+**API**
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/v1/autotrader` | Live status, per-symbol confluence checklist, managed positions, event journal |
+| `POST` | `/api/v1/autotrader/start` | Start the autonomous loop |
+| `POST` | `/api/v1/autotrader/stop` | Pause the loop (open positions stay untouched) |
+| `POST` | `/api/v1/autotrader/scan-now` | Run one immediate on-demand scan |
+
+**Key configuration** (see `.env.example`): `AUTOTRADER_WATCHLIST`, `AUTOTRADER_TIMEFRAME`, `AUTOTRADER_INTERVAL_SECONDS`, `AUTOTRADER_MIN_CONFLUENCE_PCT` (default `100`), `AUTOTRADER_REQUIRE_SENTIMENT`, `AUTOTRADER_RISK_PER_TRADE_PCT`, `AUTOTRADER_MAX_POSITIONS`, `AUTOTRADER_STOP_ATR_MULT`, `AUTOTRADER_TARGET_ATR_MULT`.
+
+> Run a **single backend worker** when Autopilot is enabled; multiple workers would each run their own scanner.
+
+---
+
 ## 🔒 Security & Data Integrity Principles
 1. **Zero Look-Ahead Bias**: Signals at candle close $t$ execute exclusively on candle open $t+1$. Historical news publication timestamps are matched strictly chronologically.
 2. **Transparent Fallbacks**: Redis caching falls back cleanly to in-memory TTL dictionary caching if Redis is offline during local development.

@@ -246,6 +246,96 @@ export interface HealthResponse {
   meta: Record<string, any>;
 }
 
+export interface AutotraderGateCheck {
+  key: string;
+  label: string;
+  passed: boolean;
+  critical: boolean;
+  required: boolean;
+  value: string;
+}
+
+export type AutotraderDecision = 'BUY' | 'WAIT' | 'HOLD' | 'BLOCKED' | 'DATA_BLOCKED' | 'ERROR';
+
+export interface AutotraderSymbolGate {
+  symbol: string;
+  decision: AutotraderDecision;
+  confidence_pct: number;
+  checks_passed: number;
+  checks_required: number;
+  checks: AutotraderGateCheck[];
+  failed_checks: string[];
+  price?: number;
+  atr?: number;
+  atr_pct?: number;
+  rsi?: number;
+  sentiment_score?: number;
+  sentiment_confidence?: number;
+  sentiment_articles: number;
+  reason: string;
+  evaluated_at: string;
+}
+
+export interface AutotraderPosition {
+  symbol: string;
+  quantity: number;
+  entry_price: number;
+  current_price: number;
+  stop_loss: number;
+  take_profit: number;
+  unrealized_pnl: number;
+  unrealized_pnl_pct: number;
+  opened_at: string;
+  confidence_pct: number;
+}
+
+export interface AutotraderEvent {
+  id: number;
+  timestamp: string;
+  level: string;
+  kind: string;
+  symbol?: string;
+  message: string;
+}
+
+export interface AutotraderConfig {
+  interval_seconds: number;
+  timeframe: string;
+  watchlist: string[];
+  min_confluence_pct: number;
+  require_sentiment: boolean;
+  min_sentiment_score: number;
+  max_positions: number;
+  risk_per_trade_pct: number;
+  max_position_pct: number;
+  stop_atr_mult: number;
+  target_atr_mult: number;
+  cooldown_minutes: number;
+  rsi_band: string;
+  min_volume_ratio: number;
+}
+
+export interface AutotraderStatus {
+  running: boolean;
+  enabled: boolean;
+  mode: string;
+  paper_trading: boolean;
+  guard: string;
+  disclaimer: string;
+  config: AutotraderConfig;
+  last_scan_at?: string;
+  next_scan_at?: string;
+  scan_count: number;
+  trades_opened: number;
+  trades_closed: number;
+  blocked_count: number;
+  news_last_sync_at?: string;
+  last_error?: string;
+  gates: AutotraderSymbolGate[];
+  positions: AutotraderPosition[];
+  events: AutotraderEvent[];
+}
+
 export type NavTab = 
   | 'overview'
   | 'market-explorer'
@@ -256,5 +346,6 @@ export type NavTab =
   | 'backtesting'
   | 'portfolio-simulator'
   | 'performance-analytics'
+  | 'autopilot'
   | 'settings';
 

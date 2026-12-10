@@ -12,6 +12,7 @@ const StrategyBuilder = lazy(() => import('./pages/StrategyBuilder').then((m) =>
 const Backtesting = lazy(() => import('./pages/Backtesting').then((m) => ({ default: m.Backtesting })));
 const PortfolioSimulator = lazy(() => import('./pages/PortfolioSimulator').then((m) => ({ default: m.PortfolioSimulator })));
 const PerformanceAnalytics = lazy(() => import('./pages/PerformanceAnalytics').then((m) => ({ default: m.PerformanceAnalytics })));
+const Autopilot = lazy(() => import('./pages/Autopilot').then((m) => ({ default: m.Autopilot })));
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
 
 const PageLoader: React.FC = () => (
@@ -57,6 +58,8 @@ const ContentSwitcher: React.FC = () => {
             return <PortfolioSimulator />;
           case 'performance-analytics':
             return <PerformanceAnalytics />;
+          case 'autopilot':
+            return <Autopilot />;
           case 'settings':
             return <Settings />;
           default:

@@ -121,6 +121,47 @@ class Settings(BaseSettings):
     SENTIMENT_BATCH_SIZE: int = 32
     USE_GPU_IF_AVAILABLE: bool = True
 
+    # Autonomous Paper Trader ("100% confluence" gate)
+    # A trade is only opened when EVERY mandatory confirmation agrees. The default
+    # strictness of 100 means the full checklist must pass - there is no such thing
+    # as a guaranteed winning trade, so "100%" is enforced as 100% confluence + risk caps.
+    AUTOTRADER_ENABLED: bool = True
+    AUTOTRADER_INTERVAL_SECONDS: int = 120
+    AUTOTRADER_WATCHLIST: str = "NVDA,AAPL,MSFT,BTC-USD"
+    AUTOTRADER_TIMEFRAME: str = "1h"
+    AUTOTRADER_CANDLE_LIMIT: int = 120
+    AUTOTRADER_MIN_CONFLUENCE_PCT: float = 100.0
+    AUTOTRADER_MIN_SENTIMENT_SCORE: float = 0.20
+    AUTOTRADER_MIN_SENTIMENT_CONFIDENCE: float = 0.60
+    AUTOTRADER_NEWS_LOOKBACK_HOURS: int = 96
+    AUTOTRADER_NEWS_SYNC_ENABLED: bool = True
+    AUTOTRADER_NEWS_SYNC_MINUTES: int = 60
+    AUTOTRADER_REQUIRE_SENTIMENT: bool = True
+    AUTOTRADER_MAX_POSITIONS: int = 5
+    AUTOTRADER_RISK_PER_TRADE_PCT: float = 1.0
+    AUTOTRADER_MAX_POSITION_PCT: float = 20.0
+    AUTOTRADER_STOP_ATR_MULT: float = 2.0
+    AUTOTRADER_TARGET_ATR_MULT: float = 4.0
+    AUTOTRADER_RSI_MIN: float = 50.0
+    AUTOTRADER_RSI_MAX: float = 70.0
+    AUTOTRADER_MIN_VOLUME_RATIO: float = 1.2
+    AUTOTRADER_MIN_ATR_PCT: float = 0.25
+    AUTOTRADER_MAX_ATR_PCT: float = 6.0
+    AUTOTRADER_MAX_EXTENSION_ATR: float = 2.5
+    AUTOTRADER_MAX_DATA_AGE_BARS: float = 2.5
+    AUTOTRADER_SYMBOL_COOLDOWN_MINUTES: int = 180
+    AUTOTRADER_MAX_EVENTS: int = 200
+
+    @property
+    def autotrader_watchlist(self) -> List[str]:
+        """Parses the comma-separated watchlist into unique, upper-case symbols."""
+        seen: List[str] = []
+        for raw in (self.AUTOTRADER_WATCHLIST or "").split(","):
+            sym = raw.strip().upper()
+            if sym and sym not in seen:
+                seen.append(sym)
+        return seen or ["NVDA", "AAPL", "MSFT", "BTC-USD"]
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

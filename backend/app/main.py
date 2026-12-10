@@ -7,6 +7,7 @@ from app.core.database import init_db, check_db_connection
 from app.core.redis import check_redis_connection, close_redis
 from app.api.v1.api import api_router
 from app.websockets.market_ws import market_ws_manager
+from app.services.autotrader_service import autotrader_service
 
 
 @asynccontextmanager
@@ -28,11 +29,23 @@ async def lifespan(app: FastAPI):
     
     redis_status = await check_redis_connection()
     logger.info(f"Redis status: {redis_status}")
-    
+
+    # Start the self-driving paper trader when enabled. It only ever executes
+    # simulated orders and refuses entries unless every confluence check agrees.
+    if settings.AUTOTRADER_ENABLED:
+        try:
+            await autotrader_service.start()
+            logger.info("Autonomous paper trader enabled.")
+        except Exception as e:
+            logger.error(f"Autonomous paper trader failed to start: {e}")
+    else:
+        logger.info("Autonomous paper trader disabled via configuration.")
+
     yield
     
     # Shutdown
     logger.info("Shutting down QuantMind AI backend...")
+    await autotrader_service.stop()
     await market_ws_manager.close_all()
     await close_redis()
 

@@ -15,6 +15,7 @@ import {
   Activity,
   ShieldCheck,
   X,
+  Bot,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import type { NavTab } from '../../types';
@@ -57,6 +58,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Execution & Risk',
     items: [
+      { id: 'autopilot', label: 'Autopilot', icon: Bot, badge: 'AUTO' },
       { id: 'portfolio-simulator', label: 'Paper Portfolio', icon: Briefcase },
       { id: 'performance-analytics', label: 'Risk Analytics', icon: BarChart3 },
       { id: 'settings', label: 'Settings', icon: Settings },
